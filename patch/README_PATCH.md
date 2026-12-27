@@ -42,9 +42,9 @@ No se distribuyen imágenes de disco ni binarios con derechos de autor; solo el 
 ### Windows (interfaz gráfica — Delta Patcher)
 
 1. Descarga **Delta Patcher** (o cualquier cliente compatible con **xdelta3**).
-2. En **Original file**, selecciona tu volcado japonés Redump `SLPM-86651` (`.bin` de `129,124,800` bytes).
+2. Guarda el volcado japonés Redump `SLPM-86651` (`.bin` de `129,124,800` bytes) en otra carpeta. Crea una copia de trabajo y selecciona **solo la copia** en **Original file**.
 3. En **XDelta patch**, selecciona `hxh-mngi-esp-v1.0.15.xdelta`.
-4. Haz clic en **Apply patch** para generar `hxh-mngi-esp-v1.0.15.bin`.
+4. Haz clic en **Apply patch**. Si el programa modifica la copia directamente, renómbrala a `hxh-mngi-esp-v1.0.15.bin`. Verifica el SHA-256 del resultado antes de usarlo.
 
 ### Windows (PowerShell 5.1+, una sola línea)
 
@@ -60,7 +60,7 @@ El hash SHA-256 impreso debe coincidir exactamente con `5F1F56D9BAA0D39845439125
 
 ```bash
 xdelta3 -d -s "original.bin" patch/hxh-mngi-esp-v1.0.15.xdelta hxh-mngi-esp-v1.0.15.bin
-sha256sum hxh-mngi-esp-v1.0.15.bin
+if command -v sha256sum >/dev/null; then sha256sum hxh-mngi-esp-v1.0.15.bin; else shasum -a 256 hxh-mngi-esp-v1.0.15.bin; fi
 ```
 
 ---

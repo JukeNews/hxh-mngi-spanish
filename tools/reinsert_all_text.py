@@ -114,11 +114,13 @@ def encode_tokens_fitted(
                     lines.append([])
                 elif kind == "char":
                     lines[-1].append(val)
+            if len(lines) > 3 or any(len(line) > 16 for line in lines):
+                raise ValueError("fixed_pad_lines overflow: expected at most 3 lines of 16 glyphs")
             while len(lines) < 3:
                 lines.append([])
             words: list[int] = []
             for li in range(3):
-                ln = lines[li][:16]
+                ln = lines[li]
                 ln = ln + [0x0000] * (16 - len(ln))
                 words.extend(ln)
                 if li < 2:
@@ -213,6 +215,9 @@ def apply_batches(
     batches_dir: Path,
     use_english: bool = False,
 ) -> tuple[bytes, bytes, dict]:
+    batches = sorted(batches_dir.glob("batch_*.json"))
+    if not batches:
+        raise ValueError("No batch files found")
     exe_mut = bytearray(exe_in)
     arc_mut = bytearray(arc_in)
     members = load_arc_members(arc_in)
@@ -225,7 +230,7 @@ def apply_batches(
             slot_bufs[slot] = bytearray(arc_in[off : off + sz])
 
     # Clear ZeroHash leftover untranslated kanji 0x0124 in Slot 10 'I see' messages
-    if 10 in slot_bufs:
+    if not use_english and 10 in slot_bufs:
         s10 = slot_bufs[10]
         for k_off in (0x016034, 0x01604C, 0x016064, 0x016ECC, 0x016EE0, 0x016EF4):
             for p in range(k_off - 8, k_off + 12, 2):
@@ -235,7 +240,7 @@ def apply_batches(
     stats = {"total": 0, "patched": 0, "overflows": [], "max_pad_words": 0}
     seen_ranges: dict[str, list[tuple[int, int, str]]] = {}
 
-    for batch_path in sorted(batches_dir.glob("batch_*.json")):
+    for batch_path in batches:
         entries = json.loads(batch_path.read_text(encoding="utf-8"))
         for entry in entries:
             stats["total"] += 1
@@ -285,6 +290,9 @@ def apply_batches(
             dest[off : off + len(out_bytes)] = out_bytes
             stats["patched"] += 1
 
+    if not stats["total"]:
+        raise ValueError("No batch entries found")
+
     # Overlap guard
     for target, spans in seen_ranges.items():
         spans.sort()
@@ -319,6 +327,9 @@ def main() -> None:
         for line in stats["overflows"][:30]:
             print("  " + line, file=sys.stderr)
         raise SystemExit(1)
+
+    if args.verify_english and (exe_out != exe_in or arc_out != arc_in):
+        raise SystemExit("English verification failed: output differs from source")
 
     args.out_dir.mkdir(parents=True, exist_ok=True)
     (args.out_dir / "SLPM_866.51").write_bytes(exe_out)

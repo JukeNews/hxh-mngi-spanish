@@ -2,7 +2,7 @@
 """Lossless codec and dual-mode text encoder/decoder for HxH MNGI records.
 
 The English baseline (SLPM-86651 + upstream hxh-mngi v1.1 patch) uses:
-1. Single-glyph 16-bit little-endian codes (0x0000..0x00AF) in tables,
+1. Single-glyph 16-bit little-endian codes (0x0000..0x00B7) in tables,
    quest headers/summaries, and menus.
 2. Packed 2-character-per-16-bit-word dialogue encoding where two 8-bit glyph
    codes (c1, c2) are packed as:

@@ -129,6 +129,26 @@ def _base_entry(**overrides) -> dict:
     return entry
 
 
+class PreservationTests(unittest.TestCase):
+    def test_no_truncation(self):
+        for tokens in [[("char", 1)] * 17, [("ctrl", 0xFFFE)] * 3]:
+            with self.assertRaisesRegex(ValueError, "overflow"):
+                reinsert_all_text.encode_tokens_fitted(tokens, 100, False, True)
+
+    def test_missing_batches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "No batch"):
+                reinsert_all_text.apply_batches(b"", b"", Path(tmp))
+
+    def test_source_is_preserved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "sample"
+            source.write_bytes(b"fixture")
+            with self.assertRaisesRegex(ValueError, "same file"):
+                unecm.decode(source, source)
+            self.assertEqual(source.read_bytes(), b"fixture")
+
+
 class IsoPathHardeningTests(unittest.TestCase):
     def test_validate_iso_filename_rejects_unsafe_names(self) -> None:
         unsafe = (

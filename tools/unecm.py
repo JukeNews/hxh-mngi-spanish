@@ -103,6 +103,8 @@ def read_exact(stream, size: int) -> bytes:
 
 
 def decode(source: Path, destination: Path) -> tuple[int, int]:
+    if destination.exists() and source.samefile(destination):
+        raise ValueError("Source and destination refer to the same file")
     checkedc = 0
     input_bytes = 0
     output_bytes = 0

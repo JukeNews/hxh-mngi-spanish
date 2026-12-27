@@ -6,7 +6,7 @@
 
 - `record_id`, `region`, `offset_hex`, `end_hex`, `words` — record coordinates and length.
 - `codes_hex` — lossless little-endian 16-bit words.
-- `decoded_partial` — decoded text using `tools/record_codec.py` (single-16bit glyphs `0x0000..0x00AF`, packed 2-char dialogue `((c1+6)<<8)|c2`, control tags `<SPEAKER:XXXX>`, `<EXPR:XXXX>`, `<JENNY:N>`, `<WAIT>`, `<END>`).
+- `decoded_partial` — decoded text using `tools/record_codec.py` (single-16bit glyphs `0x0000..0x00B7`, packed 2-char dialogue `((c1+6)<<8)|c2`, control tags `<SPEAKER:XXXX>`, `<EXPR:XXXX>`, `<JENNY:N>`, `<WAIT>`, `<END>`).
 - `known_glyphs`, `printable_glyphs`, `unknown_printable_glyphs`, `control_words` — audit counts.
 - `encoding_mode` — `single-16bit`, `packed-8bit`, `mixed`, or `control-or-binary`.
 - `sector_splice_detected` — `yes` if raw CD-ROM MODE2/2352 sync/MSF/Form-1 headers leaked into the record from the pre-fix extractor.

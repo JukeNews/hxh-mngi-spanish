@@ -2,7 +2,7 @@
 
 > **Historical snapshot (2026-12-07, v1.0).** The paragraph below records the original v1.0 Drive checkpoint: `5,579` strings, `9/9` tests, and `patch/hxh-mngi-esp-v1.0.xdelta`. Current release metrics are v1.0.15, `5,582` strings, `10/10` tests, and `patch/hxh-mngi-esp-v1.0.15.xdelta`; see [`STATUS.md`](STATUS.md).
 
-Copy and paste the paragraph below into the `Agent Progress | Read First` Google Doc when updating the project checkpoint (`gdocs` plugin is not connected in this session, so it was not modified automatically).
+Use [STATUS.md](STATUS.md) for current progress. Preserve the paragraph below as the original checkpoint.
 
 ```text
 ## Hunter × Hunter — Spanish translation

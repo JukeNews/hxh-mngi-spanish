@@ -11,5 +11,4 @@ Expected source properties:
 - MD5: `e45f41d921a446d9eeed52c16bbe94e4`
 - SHA-1: `af7f343cb4b2f3f5055cef78a5238d490c63c7da`
 
-The next implementation step is to validate the source and build an extractor
-that inventories the game's text records without modifying the original image.
+Follow the [local re-extraction runbook](LOCAL_REEXTRACTION_RUNBOOK.md) to validate the source and inventory text records while preserving the original image.

@@ -17,7 +17,7 @@ if (-not (Test-Path 'tools\Validate-Source.ps1')) { throw 'Missing Validate-Sour
 
 **macOS / Linux bash:**
 ```sh
-sha1sum source/original.bin
+if command -v sha1sum >/dev/null; then sha1sum source/original.bin; else shasum -a 1 source/original.bin; fi
 ```
 
 ---
@@ -72,6 +72,12 @@ if (-not (Test-Path 'extracted\english-baseline\FILE.ARC')) { throw 'Missing FIL
 if (-not (Test-Path 'analysis\FILE_ARC_FULL_INVENTORY.tsv')) { throw 'Missing inventory' }; python tools\export_text_catalog.py --input analysis\FILE_ARC_FULL_INVENTORY.tsv --output analysis\TEXT_CATALOG_FULL.tsv --offset-space logical
 ```
 
+**macOS / Linux:**
+```sh
+python3 tools/inventory_text.py --original extracted/original/FILE.ARC --baseline extracted/english-baseline/FILE.ARC --output analysis/FILE_ARC_FULL_INVENTORY.tsv --label FILE.ARC-logical &&
+python3 tools/export_text_catalog.py --input analysis/FILE_ARC_FULL_INVENTORY.tsv --output analysis/TEXT_CATALOG_FULL.tsv --offset-space logical
+```
+
 Also verify the real anchors in clean `FILE.ARC` and capture their exact logical offsets:
 
 **PowerShell / bash:**
@@ -90,17 +96,22 @@ Confirm that rebuilding the unchanged clean files reproduces the English baselin
 if (-not (Test-Path 'extracted\english-baseline')) { throw 'Missing extracted dir' }; python tools\rebuild_iso.py --source source\english-baseline.bin --output fixtures\english-baseline-rebuilt.bin --files-dir extracted\english-baseline
 ```
 
-Compare hashes (`Get-FileHash` or `sha256sum`) — they must match identically (`0` modified sectors).
+**macOS / Linux:**
+```sh
+python3 tools/rebuild_iso.py --source source/english-baseline.bin --output fixtures/english-baseline-rebuilt.bin --files-dir extracted/english-baseline
+```
+
+Compare hashes (`Get-FileHash` or `sha256sum`, or `shasum -a 256` on macOS) — they must match identically (`0` modified sectors).
 
 ---
 
-## 6. Run automated test suite & locate font bitmap
+## 6. Run automated test suite
 
 Run the unit test suite (`10/10` must pass):
 ```sh
 python3 -m unittest discover -s tests -v
 ```
 
-**Next reverse-engineering step (font bitmap scan):** Once clean `SLPM_866.51` and `FILE.ARC` are extracted, diff `extracted/original/SLPM_866.51` vs `extracted/english-baseline/SLPM_866.51` around `0x033918` and scan changed `FILE.ARC` members for PS1 TIM (`10 00 00 00`) headers or 4bpp planar glyph tiles (`16×16` pixels) to locate where `0x56..0xFF` glyphs live for Spanish `Á É Í Ó Ú Ü Ñ á é í ó ú ü ñ ¿ ¡` injection.
+The Spanish font work is complete. See [STATUS.md](STATUS.md) for the current glyph and width-table details.
 
 Last updated: 2026-12-06
