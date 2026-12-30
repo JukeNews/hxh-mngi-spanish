@@ -1,0 +1,73 @@
+name: Synthetic Spanish punctuation CLI parity
+on:
+  push:
+    branches: ['experiment/blood-0.0.28-punctuation']
+    paths: ['blood/hxh_text/**', 'tools/blood-punctuation-ci/**', '.github/workflows/blood-punctuation-parity.yml']
+permissions:
+  contents: read
+env:
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+jobs:
+  catalog:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, version: 0.0.23, platform: linux-x86_64, suffix: tar.gz}
+          - {os: ubuntu-24.04, version: 0.0.28, platform: linux-x86_64, suffix: tar.gz}
+          - {os: windows-2025, version: 0.0.23, platform: windows-x86_64, suffix: zip}
+          - {os: windows-2025, version: 0.0.28, platform: windows-x86_64, suffix: zip}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/blood-punctuation-ci/
+            /blood/hxh_text/
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with: {python-version: '3.12', architecture: x64}
+      - name: Verify commit and source
+        shell: pwsh
+        run: |
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -cne $env:GITHUB_SHA) { throw 'Wrong tested commit' }
+          $p = git show -s --format=%P HEAD
+          if ($LASTEXITCODE -ne 0 -or $p -cne 'b9b3895a519e4bbd8e22b768a332a3598d5f52fd') { throw 'Unexpected candidate parent' }
+          $code = git hash-object blood/hxh_text/lib.blood
+          if ($LASTEXITCODE -ne 0 -or $code -cne '2d88c26bd72b49054beb523a521c540cd68c753c') { throw 'Unexpected punctuation library' }
+      - name: Fetch public pinned compiler to isolated temporary directory
+        shell: pwsh
+        env:
+          V: ${{ matrix.version }}
+          TARGET: ${{ matrix.platform }}
+          EXT: ${{ matrix.suffix }}
+        run: |
+          $curl = if ($IsWindows) { 'curl.exe' } else { '/usr/bin/curl' }
+          $archive = Join-Path $env:RUNNER_TEMP 'offline-test-compiler'
+          $url = "https://github.com/anomalyco/blood/releases/download/v$($env:V)/blood-$($env:V)-$($env:TARGET).$($env:EXT)"
+          & $curl --fail --location --proto '=https' --tlsv1.2 --retry 2 --output $archive $url
+          if ($LASTEXITCODE -ne 0) { throw 'Compiler download failed' }
+      - name: Compile and execute only the punctuation CLI on synthetic inputs
+        shell: pwsh
+        env:
+          V: ${{ matrix.version }}
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'offline-test-compiler'
+          $receipt = Join-Path $env:RUNNER_TEMP 'punctuation-receipt.json'
+          $py = if ($IsWindows) { Join-Path $env:pythonLocation 'python.exe' } else { Join-Path $env:pythonLocation 'bin/python' }
+          & $py -B tools/blood-punctuation-ci/gate.py --project blood/hxh_text --archive $archive --version $env:V --receipt $receipt
+          if ($LASTEXITCODE -ne 0) { throw 'Punctuation CLI gate failed' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: punctuation-cli-${{ matrix.os }}-${{ matrix.version }}
+          path: ${{ runner.temp }}/punctuation-receipt.json
+          if-no-files-found: error
+          retention-days: 7

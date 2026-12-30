@@ -43,3 +43,7 @@ blood build --release --emit ir -o ir-out
 - `blood test --engine vm` → `7 passed, 0 failed`
 - `blood build --release --emit ir -o ir-out` → `emit-ir: 33 shards`
 - `blood build --release` → native link fails on this machine (missing `msvcrt.lib`, `vcruntime.lib`, `legacy_stdio_definitions.lib`; VS 18 has LLVM but no MSVC C++ toolset libraries).
+
+## Isolated .28 migration candidate
+
+The original tagged .23 runtime source and both language checks stay unchanged. The exact .23 package and the .28 manifest are checked on generic Spanish punctuation input only. CI compares the native CLI return code and each stdout/stderr byte for an independent fixture; differing native line endings are recorded separately. A bad command currently prints usage and returns zero, and unmatched punctuation reports messages rather than a failure status. Neither these checks nor a native EXE validate any translation, game, patch, or release.
