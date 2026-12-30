@@ -7,19 +7,19 @@ import argparse, hashlib, json, os, re, shutil, stat, struct, subprocess, sys, t
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[2]
-BASE="4a1418e50748019388a9e49fd3616f9aeee76b6b"
-BASE_TREE="402618810599e1c79f1e17429ce5675e2d2d53cd"
+BASE="841911929e016c5c428b958aee2d35f7c88756cf"
+BASE_TREE="4167fec1c8ab93ec11729a5eb1649296f875e300"
 COMPONENT_BASE="361b723cec38e8f44bf201607fff2cff439bb9e3"
 COMPONENT_TREE="b9bc5458665c39360a1be4235cc216596e2fe188"
-BRANCH="verify/hxh-native-arm64-028-package"
+BRANCH="verify/hxh-native-arm64-028-package-r2"
 PREVIOUS_NATIVE_RUN="52833145219"
 EXPECTED_EXE_SHA="3bde2f051007b4965ac315c37402072a2c9b9b4fecc736da55abc49c8b0a3c97"
 EXPECTED_EXE_BYTES=131584
 PRODUCT="hxh_text-windows-arm64.exe"
 PACKAGE="hxh-punctuation-Blood-0.0.28-Windows-native-ARM64-RC.zip"
 PREVIOUS_PROOF_BLOBS={
- "tools/blood-punctuation-ci/native_arm64_proof.py":"441d1b8d49479bd392cbee34159c7b38cb592e45",
- ".github/workflows/blood-native-arm64-proof.yml":"7270bd889176b06d68242e9f56f4c4db3c200302"}
+ "tools/blood-punctuation-ci/native_arm64_proof.py":"1031e5805155977d81d7b46dbf88d05e76d856ad",
+ ".github/workflows/blood-native-arm64-proof.yml":"fedf3b4b692b12fd49d88d699bca41706dbfd84a"}
 SCRIPT="tools/blood-punctuation-ci/native_arm64_proof.py"
 WORKFLOW=".github/workflows/blood-native-arm64-proof.yml"
 TARGET="aarch64-pc-windows-msvc"
@@ -329,7 +329,7 @@ def manifest_lines(files):
     return "".join(sha(b)+"  "+n+"\n" for n,b in sorted(files.items()) if n!="SHA256SUMS.txt").encode("ascii")
 def package_members(product,receipt,license_path,runtime):
     need(type(product) is bytes and len(product)==EXPECTED_EXE_BYTES and sha(product)==EXPECTED_EXE_SHA,"new product does not reproduce previous actual native PE")
-    need(receipt["product_pe"]["sha256"]==EXPECTED_EXE_SHA and receipt["product_pe"]["bytes"]==EXPECTED_EXE_BYTES and receipt["native_arm64_execution_verified_for_component"] is True and native_int(receipt["vm_suites_passed"],7) and receipt["native_process_proof"]["count"]==102 and receipt["native_process_proof"]["raw_tuple_sha256"]==RAW_AGGREGATE and receipt["package_built"] is True and receipt["extracted_replay_receipt_separate"] is True and receipt["native_compiler"] is receipt["full_app"] is receipt["game_data_read"] is False,"first complete native proof missing")
+    need(receipt["product_pe"]["sha256"]==EXPECTED_EXE_SHA and receipt["product_pe"]["bytes"]==EXPECTED_EXE_BYTES and receipt.get("actual_native_arm64_execution_verified_for_component") is True and native_int(receipt["vm_suites_passed"],7) and receipt["native_process_proof"]["count"]==102 and receipt["native_process_proof"]["raw_tuple_sha256"]==RAW_AGGREGATE and receipt["package_built"] is True and receipt["extracted_replay_receipt_separate"] is True and receipt["native_compiler"] is receipt["full_app"] is receipt["game_data_read"] is False,"first complete native proof missing")
     pure(receipt["product_pe"],EXPECTED_EXE_SHA)
     need(re.fullmatch(r"[0-9a-f]{40}",receipt["head"]) is not None and receipt["base"]==BASE and re.fullmatch(r"[0-9]+",receipt["run_id"]) is not None,"unbound source/run")
     files={PRODUCT:product,"LICENSE":read_pinned(license_path,LICENSE_SHA,5180),"VERIFICATION.json":canonical(receipt)}

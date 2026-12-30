@@ -1,7 +1,7 @@
 name: Native Windows ARM64 Blood 0.0.28 standalone punctuation package proof
 on:
   push:
-    branches: ['verify/hxh-native-arm64-028-package']
+    branches: ['verify/hxh-native-arm64-028-package-r2']
     paths: ['tools/blood-punctuation-ci/native_arm64_proof.py', '.github/workflows/blood-native-arm64-proof.yml']
 permissions:
   contents: read
@@ -13,7 +13,7 @@ env:
   GIT_CONFIG_VALUE_1: lf
 jobs:
   native-arm64-proof:
-    if: github.repository == 'JukeNews/hxh-mngi-spanish' && github.ref == 'refs/heads/verify/hxh-native-arm64-028-package'
+    if: github.repository == 'JukeNews/hxh-mngi-spanish' && github.ref == 'refs/heads/verify/hxh-native-arm64-028-package-r2'
     runs-on: windows-11-arm
     timeout-minutes: 25
     steps:
@@ -36,10 +36,10 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           if ((git rev-parse HEAD) -cne $env:GITHUB_SHA -or $LASTEXITCODE -ne 0) { throw 'wrong proof head' }
-          if ((git rev-parse 'HEAD^') -cne '4a1418e50748019388a9e49fd3616f9aeee76b6b' -or $LASTEXITCODE -ne 0) { throw 'wrong proof parent' }
-          if ((git show -s --format=%T 'HEAD^') -cne '402618810599e1c79f1e17429ce5675e2d2d53cd' -or $LASTEXITCODE -ne 0) { throw 'wrong candidate tree' }
+          if ((git rev-parse 'HEAD^') -cne '841911929e016c5c428b958aee2d35f7c88756cf' -or $LASTEXITCODE -ne 0) { throw 'wrong proof parent' }
+          if ((git show -s --format=%T 'HEAD^') -cne '4167fec1c8ab93ec11729a5eb1649296f875e300' -or $LASTEXITCODE -ne 0) { throw 'wrong candidate tree' }
           $parents = git rev-list --parents -n 1 HEAD
-          if ($LASTEXITCODE -ne 0 -or $parents -cne "$env:GITHUB_SHA 4a1418e50748019388a9e49fd3616f9aeee76b6b") { throw 'proof must have exactly one parent' }
+          if ($LASTEXITCODE -ne 0 -or $parents -cne "$env:GITHUB_SHA 841911929e016c5c428b958aee2d35f7c88756cf") { throw 'proof must have exactly one parent' }
           $changes = @(git diff --name-only 'HEAD^' 'HEAD')
           if ($LASTEXITCODE -ne 0 -or $changes.Count -ne 2 -or $changes -cnotcontains 'tools/blood-punctuation-ci/native_arm64_proof.py' -or $changes -cnotcontains '.github/workflows/blood-native-arm64-proof.yml') { throw 'unexpected proof changes' }
           $modified = @(git diff --diff-filter=M --name-only 'HEAD^' 'HEAD')
