@@ -39,7 +39,7 @@ def linux_stage(a,t,ver):
   tar.extractall(t,filter='data')
  tool=t/'blood';need(sh(tool)==inner,'wrong Linux ELF');return tool
 def main():
- ap=argparse.ArgumentParser();ap.add_argument('--project',type=Path,required=True);ap.add_argument('--archive',type=Path,required=True);ap.add_argument('--version',choices=['0.0.23','0.0.28'],required=True);ap.add_argument('--receipt',type=Path,required=True);ap.add_argument('--vm-only',action='store_true');args=ap.parse_args()
+ ap=argparse.ArgumentParser();ap.add_argument('--project',type=Path,required=True);ap.add_argument('--archive',type=Path,required=True);ap.add_argument('--version',choices=['0.0.23','0.0.28'],required=True);ap.add_argument('--receipt',type=Path,required=True);ap.add_argument('--vm-only',action='store_true');ap.add_argument('--release-candidate',type=Path);args=ap.parse_args()
  need(not args.receipt.exists(),'receipt exists');proj=args.project.resolve();need(sh(proj/'main.blood')==MAIN and sh(proj/'lib.blood')==LIB,'wrong tagged sources')
  old=b'Package {\n    name: "hxh_text"\n    version: "0.1.0"\n    entry: "hxh_text.main"\n}\n';need(hashlib.sha256(old).hexdigest()==BASEPKG,'wrong old descriptor');want=old.replace(b'    version:',b'    toolchain: "0.0.28"\n    version:');need((proj/'package.blood').read_bytes()==want,'wrong .28 manifest')
  win=os.name=='nt';ver=args.version
@@ -82,6 +82,10 @@ def main():
     raw.append([rc,so.hex(),se.hex()]);canon.append([rc,no.hex(),ne.hex()]);ncrlf+=int((so,se)!=(no,ne))
    dig=lambda obj:hashlib.sha256(json.dumps(obj,separators=(',',':')).encode()).hexdigest()
    out.update({'native_process_tuples':len(cases),'raw_tuple_sha256':dig(raw),'normalized_lf_tuple_sha256':dig(canon),'crlf_differing_tuples':ncrlf,'exe_sha256':sh(exe)})
+  if args.release_candidate is not None:
+   need(win and ver=='0.0.28' and not args.vm_only,'candidate publication requires actual .28 Windows x64 proof')
+   from pack_candidate import package
+   package(exe,out,toolroot,proj,env,args.release_candidate,run_observed)
   with args.receipt.open('x',encoding='utf8') as f:json.dump(out,f,indent=2)
   print(json.dumps(out))
 if __name__=='__main__':main()
