@@ -1,15 +1,25 @@
-"""Private review candidate: isolated Blood 0.0.28 Windows ARM64 punctuation CLI proof.
+"""Private review candidate: isolated Blood 0.0.28 Windows ARM64 punctuation CLI package proof.
 No downloads by this script, no game/translation payload, never a native compiler claim.
 Future workflow execution requires separate authorization; this source is not proof.
 """
 from __future__ import annotations
-import argparse, hashlib, json, os, re, shutil, stat, struct, subprocess, sys, tempfile, types
+import argparse, hashlib, json, os, re, shutil, stat, struct, subprocess, sys, tempfile, types, zipfile
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[2]
-BASE="361b723cec38e8f44bf201607fff2cff439bb9e3"
-BASE_TREE="b9bc5458665c39360a1be4235cc216596e2fe188"
-BRANCH="verify/hxh-native-arm64-028-r2"
+BASE="4a1418e50748019388a9e49fd3616f9aeee76b6b"
+BASE_TREE="402618810599e1c79f1e17429ce5675e2d2d53cd"
+COMPONENT_BASE="361b723cec38e8f44bf201607fff2cff439bb9e3"
+COMPONENT_TREE="b9bc5458665c39360a1be4235cc216596e2fe188"
+BRANCH="verify/hxh-native-arm64-028-package"
+PREVIOUS_NATIVE_RUN="52833145219"
+EXPECTED_EXE_SHA="3bde2f051007b4965ac315c37402072a2c9b9b4fecc736da55abc49c8b0a3c97"
+EXPECTED_EXE_BYTES=131584
+PRODUCT="hxh_text-windows-arm64.exe"
+PACKAGE="hxh-punctuation-Blood-0.0.28-Windows-native-ARM64-RC.zip"
+PREVIOUS_PROOF_BLOBS={
+ "tools/blood-punctuation-ci/native_arm64_proof.py":"441d1b8d49479bd392cbee34159c7b38cb592e45",
+ ".github/workflows/blood-native-arm64-proof.yml":"7270bd889176b06d68242e9f56f4c4db3c200302"}
 SCRIPT="tools/blood-punctuation-ci/native_arm64_proof.py"
 WORKFLOW=".github/workflows/blood-native-arm64-proof.yml"
 TARGET="aarch64-pc-windows-msvc"
@@ -182,7 +192,17 @@ def identity():
     head=git("rev-parse","HEAD")
     need(head==os.environ["GITHUB_SHA"] and git("rev-list","--parents","-n","1","HEAD")==head+" "+BASE,"proof must have exactly one parent")
     paths={WORKFLOW,SCRIPT}
-    need(set(git("diff","--name-only",BASE,"HEAD").splitlines())==paths and set(git("diff","--diff-filter=A","--name-only",BASE,"HEAD").splitlines())==paths,"proof branch contains unexpected or non-addition changes")
+    need(set(git("diff","--name-only",BASE,"HEAD").splitlines())==paths and set(git("diff","--diff-filter=M","--name-only",BASE,"HEAD").splitlines())==paths,"package proof branch contains unexpected or non-modification changes")
+    changes=git("diff","--raw","--no-abbrev","--no-renames",BASE,"HEAD").splitlines()
+    need(len(changes)==len(paths),"unexpected package proof raw diff census")
+    seen=set()
+    for line in changes:
+        header,path=line.split("	",1);oldmode,newmode,oldblob,newblob,kind=header[1:].split(" ")
+        need(header.startswith(":") and oldmode==newmode=="100644" and kind=="M" and path in paths and path not in seen and oldblob==PREVIOUS_PROOF_BLOBS[path],"nonordinary, duplicate or unexpected prior proof path")
+        b=(ROOT/path).read_bytes()
+        need(hashlib.sha1(b"blob "+str(len(b)).encode("ascii")+b"\0"+b).hexdigest()==newblob,"proof file bytes differ from Git object")
+        seen.add(path)
+    need(seen==paths,"missing proof file change")
     need(git("rev-parse","HEAD:.github/workflows/blood-punctuation-parity.yml")=="545e7e9f9643cb59ecb88019fe575c5950e00e92","existing x64 workflow changed")
 
 def sealed_helpers():
@@ -272,6 +292,106 @@ def sdk_tools():
     need(lld.is_file(),"matching lld-link unavailable")
     return clang,lld
 
+
+MEMBERS={PRODUCT,"LICENSE","blood-notices/LICENSE","blood-notices/THIRD-PARTY-NOTICES.md","blood-notices/UNICODE-LICENSE.txt","README.txt","VERIFICATION.json","SHA256SUMS.txt"}
+def ordinary(p,kind):
+    info=p.lstat()
+    need(not p.is_symlink() and not (getattr(info,"st_file_attributes",0)&0x400),"nonordinary package path")
+    need((stat.S_ISREG(info.st_mode) if kind=="file" else stat.S_ISDIR(info.st_mode)) and p.resolve(strict=True)==p.absolute(),"nonordinary or resolved-away package path")
+    return info
+def read_pinned(p,digest,size=None):
+    info=ordinary(p,"file")
+    if size is not None:need(info.st_size==size,"pinned file size differs")
+    need(info.st_size<=512*1024,"pinned component member exceeds bound")
+    b=p.read_bytes();after=ordinary(p,"file")
+    need((info.st_size,info.st_mtime_ns,info.st_ino)==(after.st_size,after.st_mtime_ns,after.st_ino) and len(b)==info.st_size and sha(b)==digest,"pinned file bytes changed")
+    return b
+def pin_product(p):
+    return read_pinned(p,EXPECTED_EXE_SHA,EXPECTED_EXE_BYTES)
+def proof_identity(proof,expected_sha,cases):
+    """Independent admission of complete original/replayed records; not a static execution claim."""
+    fixture_identity(cases)
+    need(type(proof) is dict and set(proof)=={"count","raw_tuple_sha256","normalized_lf_tuple_sha256","crlf_differing_tuples","rows"} and native_int(proof["count"],102) and native_int(proof["crlf_differing_tuples"],0) and proof["raw_tuple_sha256"]==proof["normalized_lf_tuple_sha256"]==RAW_AGGREGATE,"incomplete or mismatched full process proof")
+    need(type(proof["rows"]) is list and len(proof["rows"])==102,"missing actual per-case process records")
+    aggregate=[];ok=warn=usage=0
+    for i,(row,(argv,out,err)) in enumerate(zip(proof["rows"],cases,strict=True)):
+        need(type(row) is dict and set(row)=={"rc","stdout_sha256","stderr_sha256","image_sha256","artifact_machine","host_machine","process_machine","actual_image_matches","process_executed","index","argv_sha256","stdout_hex","stderr_hex"},"wrong per-case record membership")
+        need(native_int(row["index"],i) and native_int(row["rc"],0) and row["image_sha256"]==expected_sha and native_int(row["artifact_machine"],ARM) and native_int(row["host_machine"],ARM) and native_int(row["process_machine"],0) and row["actual_image_matches"] is True and row["process_executed"] is True,"inexact actual native ARM64 record")
+        need(row["argv_sha256"]==sha(json.dumps(argv,separators=(",",":"),ensure_ascii=True).encode("ascii")) and row["stdout_sha256"]==sha(out) and row["stderr_sha256"]==sha(err) and row["stdout_hex"]==out.hex() and row["stderr_hex"]==err.hex(),"native case raw input/output identity differs")
+        aggregate.append([row["rc"],row["stdout_hex"],row["stderr_hex"]])
+        ok+=int(out==b"OK\n" and not err);warn+=int(bool(out) and out!=b"OK\n" and not err);usage+=int(not out and bool(err))
+    need((ok,warn,usage)==(24,74,4) and sha(json.dumps(aggregate,separators=(",",":")).encode("ascii"))==RAW_AGGREGATE,"actual legacy status/output census differs")
+    return (ok,warn,usage)
+def require_replay(first,second,expected_sha,cases):
+    need(proof_identity(first,expected_sha,cases)==proof_identity(second,expected_sha,cases)==(24,74,4),"complete first/extracted proof disagree")
+    need(first==second,"exact original/extracted per-process identities/outputs differ")
+def manifest_lines(files):
+    return "".join(sha(b)+"  "+n+"\n" for n,b in sorted(files.items()) if n!="SHA256SUMS.txt").encode("ascii")
+def package_members(product,receipt,license_path,runtime):
+    need(type(product) is bytes and len(product)==EXPECTED_EXE_BYTES and sha(product)==EXPECTED_EXE_SHA,"new product does not reproduce previous actual native PE")
+    need(receipt["product_pe"]["sha256"]==EXPECTED_EXE_SHA and receipt["product_pe"]["bytes"]==EXPECTED_EXE_BYTES and receipt["native_arm64_execution_verified_for_component"] is True and native_int(receipt["vm_suites_passed"],7) and receipt["native_process_proof"]["count"]==102 and receipt["native_process_proof"]["raw_tuple_sha256"]==RAW_AGGREGATE and receipt["package_built"] is True and receipt["extracted_replay_receipt_separate"] is True and receipt["native_compiler"] is receipt["full_app"] is receipt["game_data_read"] is False,"first complete native proof missing")
+    pure(receipt["product_pe"],EXPECTED_EXE_SHA)
+    need(re.fullmatch(r"[0-9a-f]{40}",receipt["head"]) is not None and receipt["base"]==BASE and re.fullmatch(r"[0-9]+",receipt["run_id"]) is not None,"unbound source/run")
+    files={PRODUCT:product,"LICENSE":read_pinned(license_path,LICENSE_SHA,5180),"VERIFICATION.json":canonical(receipt)}
+    for n,h in NOTICES.items():files["blood-notices/"+n]=read_pinned(runtime/n,h)
+    files["README.txt"]=("Spanish punctuation checker | Blood 0.0.28 experimental native Windows ARM64\n"
+      "This standalone CLI is not a game, translation, patch, disc image, grammar validator, compiler or installer. No game or translation content is included.\n"
+      'Extract to a new folder. Run from PowerShell: .\\'+PRODUCT+' check "¿Hola?"\n'
+      'Example with a finding: .\\'+PRODUCT+' check "Hola?"\n'
+      "The original utility checks punctuation counts. Findings and usage intentionally return the historical exit code 0; inspect stdout/stderr. This is not a translation accuracy or grammar test.\n"
+      "Native Windows ARM64 CLI only, not x64 compatibility, ARM64EC or native Blood compiler distribution. The official compiler seed is x64 on ARM64 compatibility. Unsigned; compatible Microsoft VC++ v14 ARM64 runtime and Windows UCRT may be required if absent. No installer or compiler/SDK included. No clean-machine or full app qualification. Verify SHA256SUMS.txt; preserve project license and original upstream notices. Do not bypass Windows security warnings.\n"
+      "Source: https://github.com/JukeNews/hxh-mngi-spanish/tree/"+COMPONENT_BASE+"/blood/hxh_text\n"
+      "Proof: https://github.com/JukeNews/hxh-mngi-spanish/commit/"+receipt["head"]+"\n"
+      "CI: https://github.com/JukeNews/hxh-mngi-spanish/actions/runs/"+receipt["run_id"]+"\n").encode("utf-8")
+    files["SHA256SUMS.txt"]=manifest_lines(files)
+    return files
+def membership(files):
+    need(type(files) is dict and set(files)==MEMBERS and len(files)==8 and all(type(b) is bytes and 0<len(b)<=512*1024 for b in files.values()),"unsafe or unexpected package membership")
+    need(files["SHA256SUMS.txt"]==manifest_lines(files),"missing or mismatched full checksum manifest")
+def write_package(archive,files):
+    membership(files)
+    with zipfile.ZipFile(archive,"x",compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+        for n,b in sorted(files.items()):
+            i=zipfile.ZipInfo(n,(1980,1,1,0,0,0));i.create_system=3;i.external_attr=0o100644<<16;i.compress_type=zipfile.ZIP_DEFLATED
+            z.writestr(i,b)
+    verify_package(archive,files)
+def verify_package(archive,files):
+    membership(files)
+    info=ordinary(archive,"file");need(0<info.st_size<=2*1024*1024,"archive size outside bounded component")
+    with zipfile.ZipFile(archive) as z:
+        entries=z.infolist()
+        need(len(entries)==len(files) and set(z.namelist())==MEMBERS and len({i.filename.casefold() for i in entries})==len(entries),"unsafe, duplicate, extra or missing archive member")
+        for i in entries:
+            need(not i.is_dir() and i.filename in MEMBERS and i.create_system==3 and i.external_attr==(0o100644<<16) and i.date_time==(1980,1,1,0,0,0) and i.compress_type==zipfile.ZIP_DEFLATED and i.flag_bits&1==0 and i.file_size==len(files[i.filename]),"archive member path/mode/time/type/size differs")
+        need(z.testzip() is None,"archive CRC differs")
+        for n,b in files.items():need(z.read(n)==b,"archive member bytes differ: "+n)
+    after=ordinary(archive,"file")
+    need((info.st_size,info.st_mtime_ns,info.st_ino)==(after.st_size,after.st_mtime_ns,after.st_ino),"archive changed during verification")
+def extract_package(archive,dest,files):
+    verify_package(archive,files);original=hashfile(archive)
+    ordinary(dest,"dir");need(not any(dest.iterdir()),"extraction destination must be empty")
+    # Only fixed ordinary allowlist paths, no extractall, no data beyond the exact manifest.
+    with zipfile.ZipFile(archive) as z:
+        for n,b in sorted(files.items()):
+            q=dest/n;q.parent.mkdir(parents=True,exist_ok=True);ordinary(q.parent,"dir")
+            need(q.resolve().is_relative_to(dest) and not q.exists(),"unsafe or existing extraction member")
+            data=z.read(n);need(data==b,"archive changed during extraction")
+            with q.open("xb") as f:f.write(data)
+    need(hashfile(archive)==original,"archive identity changed during extraction")
+    verify_extracted(dest,files)
+    return dest/PRODUCT
+def verify_extracted(dest,files):
+    membership(files);ordinary(dest,"dir")
+    seen=set();dirs=set()
+    for p in dest.rglob("*"):
+        n=p.relative_to(dest).as_posix()
+        if p.is_dir():ordinary(p,"dir");dirs.add(n);continue
+        info=ordinary(p,"file");need(n in MEMBERS and n not in seen and info.st_size==len(files[n]),"unexpected extracted path or size")
+        b=p.read_bytes();after=ordinary(p,"file")
+        need((info.st_size,info.st_mtime_ns,info.st_ino)==(after.st_size,after.st_mtime_ns,after.st_ino) and b==files[n],"extracted package member bytes changed")
+        seen.add(n)
+    need(seen==MEMBERS and dirs=={"blood-notices"},"extracted package membership differs")
+
 def actual_main(archive):
     temp=sys_preflight();identity()
     h=sealed_helpers();inspect=h["pe_probe"].inspect;query_process=h["pe_probe"].query_process
@@ -280,7 +400,7 @@ def actual_main(archive):
     case_list=tuples();fixture_identity(case_list)
     clang,lld=sdk_tools()
     need(archive.is_file() and not archive.is_symlink() and archive.stat().st_size==ARCHIVE_SIZE and hashfile(archive)==ARCHIVE_SHA,"missing exact official compiler archive")
-    final=temp/"native-arm64-hxh-qualified";need(not final.exists(),"output already exists")
+    final=temp/"native-arm64-hxh-package-qualified";need(not final.exists(),"output already exists")
     with tempfile.TemporaryDirectory(prefix="hxh arm native ",dir=temp) as td:
         tmp=Path(td);env=fresh_env(tmp)
         env["PATH"]=str(clang.parent)+os.pathsep+env["PATH"];env["BLOOD_CC"]=str(clang)
@@ -320,33 +440,61 @@ def actual_main(archive):
             else:need(summary=="ok: check","unexpected check summary")
             gates.append({"args":argv,"summary":summary,"summary_sha256":sha(summary.encode("utf-8")),"exit_code":p.returncode})
         STATUS["stage"]="arm64-link";save_status()
-        exe=tmp/"hxh_text-windows-arm64.exe"
+        exe=tmp/PRODUCT
         checked([seed,"--frozen","build","--release","--target",TARGET,"--emit","exe","--offline","-o",exe],pkg,env,"native target build",timeout=300)
-        eh=hashfile(exe);image=inspect(exe);pure(image,eh);deps=direct_imports(exe)
+        product=pin_product(exe);eh=sha(product);image=inspect(exe);pure(image,eh);deps=direct_imports(exe)
         STATUS["stage"]="native-102-cases";save_status()
         observed=fixture_run(exe,eh,case_list,tmp,pe,run_observed,inspect)
+        proof_identity(observed,eh,case_list)
         for n,h in SRC.items():need(hashfile(pkg/n)==h,"staged source was modified")
         identity();store_snapshot(std)
         need(archive.stat().st_size==ARCHIVE_SIZE and hashfile(archive)==ARCHIVE_SHA,"archive changed during proof")
         need(hashfile(seed)==COMPILER_SHA and hashfile(clang)==tools["clang_sha256"] and hashfile(lld)==tools["lld_sha256"],"tool bytes changed")
         for n,h in NOTICES.items():need(hashfile(rt/n)==h,"compiler notice changed")
         receipt={"scope":"standalone original punctuation CLI only; x64 emulated compiler seed; no game, payload, installer, native compiler or full-app claim",
-                 "head":git("rev-parse","HEAD"),"base":BASE,"base_tree":BASE_TREE,"run_id":os.environ["GITHUB_RUN_ID"],"target":TARGET,
+                 "head":git("rev-parse","HEAD"),"base":BASE,"base_tree":BASE_TREE,"component_base":COMPONENT_BASE,"component_tree":COMPONENT_TREE,"previous_native_proof_run":PREVIOUS_NATIVE_RUN,"run_id":os.environ["GITHUB_RUN_ID"],"target":TARGET,
                  "source_sha256":SRC,"helpers_sha256":HELPERS,"project_license_sha256":LICENSE_SHA,"toolchain":tools,
                  "controller":{"actual_host_machine":pre["host_machine"],"actual_process_machine":pre["reported_process_machine"],"image_sha256":inspect(pre["image_path"])["sha256"]},
                  "official_archive_sha256":ARCHIVE_SHA,"seed_sha256":COMPILER_SHA,"seed_banner":COMPILER_BANNER,"seed_architecture":seed_arch,
                  "store":STORE_EXPECTED,"vm_suites_passed":7,"compiler_gates":gates,
                  "native_C_canary":cproof,"native_C_imports":imports,"product_pe":image,"product_imports":deps,
                  "fixture_corpus_sha256":FIXTURE_AGGREGATE,"native_process_proof":observed,"actual_native_arm64_execution_verified_for_component":True,
-                 "package_built":False,"native_compiler":False,"full_app":False,"game_data_read":False}
-        final.mkdir();(final/"proof-receipt.json").write_bytes(canonical(receipt))
-        STATUS.update(stage="complete",native_arm64_execution_verified_for_component=True,actual_processes=102,product_sha256=eh,raw_output_aggregate=RAW_AGGREGATE);save_status()
-        print("QUALIFIED_NATIVE_ARM64_HXH_CLI",json.dumps({k:STATUS[k] for k in ("actual_processes","product_sha256","raw_output_aggregate")},sort_keys=True),flush=True)
+                 "package_built":True,"extracted_replay_receipt_separate":True,"native_compiler":False,"full_app":False,"game_data_read":False}
+        STATUS["stage"]="package-original-102-and-extracted-replay";save_status()
+        packet=tmp/PACKAGE
+        members=package_members(product,receipt,ROOT/"LICENSE",rt)
+        write_package(packet,members)
+        extracted=tmp/"extracted package Ñ 車";extracted.mkdir()
+        replay=extract_package(packet,extracted,members)
+        need(pin_product(replay)==product,"extracted product differs from previous exact native image")
+        im2=inspect(replay);pure(im2,eh);need(im2==image and direct_imports(replay)==deps,"extracted product architecture/imports differ")
+        second=fixture_run(replay,eh,case_list,extracted,pe,run_observed,inspect)
+        require_replay(observed,second,eh,case_list)
+        # Re-read full archive after all actual processes; original and extracted product
+        # must still be the exact prior green native product, including every notice.
+        verify_package(packet,members);verify_extracted(extracted,members)
+        need(pin_product(exe)==pin_product(replay)==product,"original/extracted product bytes changed")
+        for n,h in SRC.items():need(hashfile(pkg/n)==h,"staged source changed after extracted replay")
+        identity();store_snapshot(std)
+        need(archive.stat().st_size==ARCHIVE_SIZE and hashfile(archive)==ARCHIVE_SHA and hashfile(seed)==COMPILER_SHA and hashfile(clang)==tools["clang_sha256"] and hashfile(lld)==tools["lld_sha256"],"pinned archive/tool bytes changed after replay")
+        need(hashfile(ROOT/"LICENSE")==LICENSE_SHA and all(hashfile(rt/n)==h for n,h in NOTICES.items()),"project license or official notices changed after replay")
+        result={"scope":receipt["scope"],"head":receipt["head"],"base":BASE,"base_tree":BASE_TREE,"component_base":COMPONENT_BASE,"component_tree":COMPONENT_TREE,"run_id":receipt["run_id"],"target":TARGET,
+                "archive":packet.name,"archive_bytes":packet.stat().st_size,"archive_sha256":hashfile(packet),"product_bytes":len(product),"product_sha256":eh,"product_pe":im2,"product_imports":deps,
+                "member_sha256":{n:sha(b) for n,b in sorted(members.items())},"first_proof_sha256":sha(members["VERIFICATION.json"]),"actual_native_processes_before":102,"actual_native_processes_after_extract":102,"native_process_proof_extracted":second,
+                "vm_suites_passed":7,"source_sha256":SRC,"project_license_sha256":LICENSE_SHA,"official_archive_sha256":ARCHIVE_SHA,"seed_sha256":COMPILER_SHA,"seed_architecture":seed_arch,"store":STORE_EXPECTED,
+                "previous_native_proof_run":PREVIOUS_NATIVE_RUN,"actual_final_extraction_verified":True,"native_arm64_execution_verified_for_component":True,"native_compiler":False,"full_app":False,"game_data_read":False}
+        pending=tmp/"finished-package";pending.mkdir();shutil.copy2(packet,pending/PACKAGE)
+        with (pending/"PACKAGED-RECEIPT.json").open("xb") as f:f.write(canonical(result))
+        need(hashfile(pending/PACKAGE)==result["archive_sha256"],"staged deliverable archive bytes changed")
+        verify_package(pending/PACKAGE,members)
+        os.replace(pending,final)
+        STATUS.update(stage="complete",native_arm64_execution_verified_for_component=True,actual_processes=204,actual_final_extraction_verified=True,product_sha256=eh,archive_sha256=result["archive_sha256"],raw_output_aggregate=RAW_AGGREGATE);save_status()
+        print("QUALIFIED_NATIVE_ARM64_HXH_PACKAGE",json.dumps({k:STATUS[k] for k in ("actual_processes","product_sha256","archive_sha256","raw_output_aggregate","actual_final_extraction_verified")},sort_keys=True),flush=True)
 
 STATUS={"stage":"entry","native_arm64_execution_verified_for_component":False}
 def save_status():
     if sys.platform=="win32" and "RUNNER_TEMP" in os.environ:
-        (Path(os.environ["RUNNER_TEMP"])/"native-arm64-hxh-diagnostic.json").write_bytes(canonical(STATUS))
+        (Path(os.environ["RUNNER_TEMP"])/"native-arm64-hxh-package-diagnostic.json").write_bytes(canonical(STATUS))
 def main():
     p=argparse.ArgumentParser();p.add_argument("--archive",required=True,type=Path);a=p.parse_args()
     try:actual_main(a.archive.resolve(strict=True))
@@ -354,6 +502,6 @@ def main():
         msg=str(e)
         for k in ("RUNNER_TEMP","GITHUB_WORKSPACE","USERPROFILE"):
             if os.environ.get(k):msg=msg.replace(os.environ[k],"<isolated>")
-        STATUS.update(native_arm64_execution_verified_for_component=False,error_type=type(e).__name__,error=msg[:1600])
+        STATUS.update(native_arm64_execution_verified_for_component=False,actual_final_extraction_verified=False,error_type=type(e).__name__,error=msg[:1600])
         save_status();raise
 if __name__=="__main__":main()
