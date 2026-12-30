@@ -1,0 +1,90 @@
+name: Native Windows ARM64 Blood 0.0.28 punctuation component proof
+on:
+  push:
+    branches: ['verify/hxh-native-arm64-028-r2']
+    paths: ['tools/blood-punctuation-ci/native_arm64_proof.py', '.github/workflows/blood-native-arm64-proof.yml']
+permissions:
+  contents: read
+env:
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+jobs:
+  native-arm64-proof:
+    if: github.repository == 'JukeNews/hxh-mngi-spanish'
+    runs-on: windows-11-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          submodules: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /LICENSE
+            /blood/hxh_text/main.blood
+            /blood/hxh_text/lib.blood
+            /blood/hxh_text/package.blood
+            /tools/blood-punctuation-ci/
+            /.github/workflows/blood-native-arm64-proof.yml
+      - name: Verify exact source parent and two proof additions
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((git rev-parse HEAD) -cne $env:GITHUB_SHA -or $LASTEXITCODE -ne 0) { throw 'wrong proof head' }
+          if ((git rev-parse 'HEAD^') -cne '361b723cec38e8f44bf201607fff2cff439bb9e3' -or $LASTEXITCODE -ne 0) { throw 'wrong proof parent' }
+          if ((git show -s --format=%T 'HEAD^') -cne 'b9bc5458665c39360a1be4235cc216596e2fe188' -or $LASTEXITCODE -ne 0) { throw 'wrong candidate tree' }
+          $parents = git rev-list --parents -n 1 HEAD
+          if ($LASTEXITCODE -ne 0 -or $parents -cne "$env:GITHUB_SHA 361b723cec38e8f44bf201607fff2cff439bb9e3") { throw 'proof must have exactly one parent' }
+          $changes = @(git diff --name-only 'HEAD^' 'HEAD')
+          if ($LASTEXITCODE -ne 0 -or $changes.Count -ne 2 -or $changes -cnotcontains 'tools/blood-punctuation-ci/native_arm64_proof.py' -or $changes -cnotcontains '.github/workflows/blood-native-arm64-proof.yml') { throw 'unexpected proof changes' }
+          $added = @(git diff --diff-filter=A --name-only 'HEAD^' 'HEAD')
+          if ($LASTEXITCODE -ne 0 -or $added.Count -ne 2 -or $added -cnotcontains 'tools/blood-punctuation-ci/native_arm64_proof.py' -or $added -cnotcontains '.github/workflows/blood-native-arm64-proof.yml') { throw 'proof changes must be additions' }
+      - name: Stage exact official x64 seed archive without executing it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Join-Path $env:RUNNER_TEMP 'hxh-blood-0.0.28-windows-x86_64.zip'
+          if (Test-Path -LiteralPath $archive) { throw 'seed archive path already exists' }
+          & curl.exe --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --max-filesize 129425723 --max-time 240 --output $archive 'https://github.com/anomalyco/blood/releases/download/v0.0.28/blood-0.0.28-windows-x86_64.zip'
+          if ($LASTEXITCODE -ne 0 -or (Get-Item -LiteralPath $archive).Length -ne 129425723 -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne '096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b') { throw 'official seed digest/length mismatch' }
+      - name: Build and directly observe ARM64 canary and synthetic punctuation CLI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Remove-Item Env:PYTHONOPTIMIZE -ErrorAction SilentlyContinue
+          $python = (Get-Command python.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+          if (!$python -or !(Test-Path -LiteralPath $python -PathType Leaf)) { throw 'preinstalled Python missing' }
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.ARM64 -property installationPath | Select-Object -First 1
+          if (!$vs) { throw 'preinstalled ARM64 Visual Studio tools missing' }
+          $cmd = Join-Path $vs 'Common7\Tools\VsDevCmd.bat'
+          $setup = 'call "{0}" -no_logo -arch=arm64 -host_arch=arm64 >nul && set' -f $cmd
+          $lines = & $env:ComSpec /d /c $setup
+          if ($LASTEXITCODE -ne 0) { throw 'ARM64 Developer Prompt setup failed' }
+          $allow = 'PATH','INCLUDE','LIB','LIBPATH','VSINSTALLDIR','VCINSTALLDIR','VCToolsInstallDir','WindowsSdkDir','WindowsSDKVersion','UniversalCRTSdkDir','UCRTVersion','VSCMD_ARG_TGT_ARCH','VSCMD_ARG_HOST_ARCH'
+          foreach ($line in $lines) { if ($line -match '^([^=]+)=(.*)$' -and $allow -contains $Matches[1]) { [Environment]::SetEnvironmentVariable($Matches[1],$Matches[2],'Process') } }
+          & $python -I -B tools/blood-punctuation-ci/native_arm64_proof.py --archive (Join-Path $env:RUNNER_TEMP 'hxh-blood-0.0.28-windows-x86_64.zip')
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload only verified receipt (no executable or payload)
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hxh-punctuation-Blood-028-Windows-native-ARM64-receipt
+          path: ${{ runner.temp }}/native-arm64-hxh-qualified/proof-receipt.json
+          if-no-files-found: error
+          include-hidden-files: false
+          overwrite: false
+          retention-days: 7
+      - name: Retain diagnostic on failure only
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hxh-punctuation-Blood-028-Windows-native-ARM64-diagnostic
+          path: ${{ runner.temp }}/native-arm64-hxh-diagnostic.json
+          if-no-files-found: ignore
+          retention-days: 7
