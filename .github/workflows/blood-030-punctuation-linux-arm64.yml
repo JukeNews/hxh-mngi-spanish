@@ -1,0 +1,43 @@
+name: HxH optional Blood 0.0.30 synthetic punctuation Linux ARM64
+on:
+  push:
+    branches: ['experiment/blood-0.0.30-linux-arm64']
+    paths: ['blood/linux030/**', '.github/workflows/blood-030-punctuation-linux-arm64.yml']
+permissions:
+  contents: read
+concurrency:
+  group: hxh-punctuation-blood-030-linux-arm64-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-arm64:
+    if: github.repository == 'JukeNews/hxh-mngi-spanish' && github.event_name == 'push' && github.ref == 'refs/heads/experiment/blood-0.0.30-linux-arm64'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /blood/hxh_text/
+            /tools/blood-punctuation-ci/gate.py
+            /blood/macos030/
+            /blood/linux030/
+          sparse-checkout-cone-mode: false
+      - name: Verify exact official compiler and native synthetic punctuation CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = '790680f4ddf57ee59ff817291173043fd0ace4ce'
+          test "$RUNNER_ARCH" = ARM64
+          test "$(uname -m)" = aarch64
+          export BLOOD_CC="$(command -v clang-18)"
+          "$BLOOD_CC" --version
+          "$BLOOD_CC" -dumpmachine | grep -E '^aarch64'
+          command -v ld.lld-18
+          work="$(mktemp -d "$RUNNER_TEMP/hxh-arm030.XXXXXX")"
+          archive="$work/blood-arm64.tar.gz"
+          curl --fail --location --proto '=https' --tlsv1.2 --retry 2 'https://github.com/anomalyco/blood/releases/download/v0.0.30/blood-0.0.30-linux-arm64.tar.gz' -o "$archive"
+          printf '%s  %s\n' db755c912a1de54152ba1cb7bebcc0cf7266356416df4f29e650df3bae96a387 "$archive" | sha256sum -c -
+          python3 -B blood/linux030/run_linux.py "$archive" "$work"
