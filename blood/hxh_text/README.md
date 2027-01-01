@@ -47,3 +47,15 @@ blood build --release --emit ir -o ir-out
 ## Isolated .28 migration candidate
 
 The original tagged .23 runtime source and both language checks stay unchanged. The exact .23 package and the .28 manifest are checked on generic Spanish punctuation input only. CI compares the native CLI return code and each stdout/stderr byte for an independent fixture; differing native line endings are recorded separately. A bad command currently prints usage and returns zero, and unmatched punctuation reports messages rather than a failure status. Neither these checks nor a native EXE validate any translation, game, patch, or release.
+
+
+## Separate official 0.0.30 native CLI checks
+
+The historical `package.blood` compiler pin 0.0.28 remains intact. These source-only experiments used explicit authenticated local 0.0.30 compilers and matching standard stores.
+
+| Actual native host | Exact tested commit | Successful CI |
+| --- | --- | --- |
+| Windows x64 | `53bfcd6f96e641113cc127c43aaacb5f6b946910` | [53096602125](https://github.com/JukeNews/hxh-mngi-spanish/actions/runs/53096602125) |
+| macOS ARM64 (not translated) | `790680f4ddf57ee59ff817291173043fd0ace4ce` | [53098941061](https://github.com/JukeNews/hxh-mngi-spanish/actions/runs/53098941061) |
+
+Each passed seven tests in each of VM/dev, native/dev and native/release; 102 actual processes checked the same independent generic punctuation fixture (24 OK, 74 punctuation, four usage cases). Both had identical raw and normalized return/stdout/stderr tuple SHA-256 `c44acedb6073daf59885a6df3233d192759409073219323c763411b51a51cb01`, zero CRLF differences and four negative receipt controls passed. These are synthetic text-validator checks only; no game or translation material was read, and no patch, distributable package or release was produced. No migration of the existing Python translation toolchain is established.
