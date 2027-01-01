@@ -1,0 +1,45 @@
+name: HxH optional Blood 0.0.30 synthetic punctuation macOS ARM64
+on:
+  push:
+    branches: ['experiment/blood-0.0.30-macos-arm64']
+    paths:
+      - 'blood/macos030/**'
+      - '.github/workflows/blood-030-punctuation-macos.yml'
+permissions:
+  contents: read
+concurrency:
+  group: hxh-punctuation-blood-030-macos-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-macos-arm64:
+    if: github.repository == 'JukeNews/hxh-mngi-spanish' && github.event_name == 'push' && github.ref == 'refs/heads/experiment/blood-0.0.30-macos-arm64'
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: |
+            /blood/hxh_text/
+            /tools/blood-punctuation-ci/gate.py
+            /blood/macos030/
+          sparse-checkout-cone-mode: false
+      - name: Pin parent and run native synthetic CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^)" = '53bfcd6f96e641113cc127c43aaacb5f6b946910'
+          test "$RUNNER_ARCH" = ARM64
+          test "$(uname -sm)" = 'Darwin arm64'
+          python3 -B -c 'import platform, sys; assert platform.machine() == "arm64" and sys.version_info >= (3, 11)'
+          export DEVELOPER_DIR="$(xcode-select -p)"
+          export BLOOD_CC="$(xcrun --find clang)"
+          export SDKROOT="$(xcrun --show-sdk-path)"
+          "$BLOOD_CC" --version | grep -E 'Apple clang version (1[789]|[2-9][0-9])\.'
+          work="$(mktemp -d "$RUNNER_TEMP/hxh-mac030.XXXXXX")"
+          archive="$work/blood-macos-arm64.tar.gz"
+          curl --fail --location --proto '=https' --tlsv1.2 --retry 2 'https://github.com/anomalyco/blood/releases/download/v0.0.30/blood-0.0.30-macos-arm64.tar.gz' -o "$archive"
+          printf '%s  %s\n' 302e8fa1c7cdf15822870f8c4577eb7fd1f4796f06beedba6f545f2ac55007ed "$archive" | shasum -a 256 -c -
+          python3 -B blood/macos030/run.py "$archive" "$work"
